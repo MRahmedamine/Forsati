@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Forsati.Controllers;
 
-[Authorize(Roles = Role.Entreprise)]
+[Authorize(Roles = nameof(Role.Entreprise))]
 public class EntrepriseController : Controller
 {
     public IActionResult Dashboard() => View();

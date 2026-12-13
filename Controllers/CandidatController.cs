@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Forsati.Controllers;
 
-[Authorize(Roles = Role.Candidat)]
+[Authorize(Roles = nameof(Role.Candidat))]
 public class CandidatController : Controller
 {
     public IActionResult Dashboard() => View();

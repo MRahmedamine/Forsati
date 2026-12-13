@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Forsati.Controllers;
 
-[Authorize(Roles = Role.Administrateur)]
+[Authorize(Roles = nameof(Role.Administrateur))]
 public class AdminController : Controller
 {
     public IActionResult Dashboard() => View();
