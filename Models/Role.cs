@@ -7,3 +7,4 @@ public static class Role
     public const string Entreprise = "Entreprise";
     public const string Administrateur = "Administrateur";
 }
+public static class RoleNames { public const string Candidat = "Candidat"; public const string Entreprise = "Entreprise"; public const string Administrateur = "Administrateur"; }
