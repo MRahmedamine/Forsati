@@ -23,7 +23,7 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
-
+builder.Services.AddScoped<Forsati.Security.PasswordHasher>();
 var app = builder.Build();
 
 if (!app.Environment.IsDevelopment())
