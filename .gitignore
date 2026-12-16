@@ -6,3 +6,5 @@
 .vs/
 *.user
 *.suo
+
+/App_Data/CVs/

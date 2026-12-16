@@ -1,45 +1,124 @@
 @model Forsati.Models.Candidat
+
 @{
     Layout = null;
     string Val(string? v) => string.IsNullOrWhiteSpace(v) ? "—" : v;
 }
+
 <!doctype html>
 <html lang="fr">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mon profil | Forsati</title>
-<link rel="stylesheet" href="~/css/bootstrap.min.css">
-<link rel="stylesheet" href="~/css/forsati.css">
-<link rel="icon" type="image/png" href="~/img/forsati-mark.png">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mon profil | Forsati</title>
+    <link rel="stylesheet" href="~/css/bootstrap.min.css">
+    <link rel="stylesheet" href="~/css/forsati.css">
+    <link rel="icon" type="image/png" href="~/img/forsati-mark.png">
 </head>
+
 <body>
 <main class="dash-body" style="max-width:860px;margin-inline:auto">
+
     <div class="view-head">
         <div>
             <h1>@Model.Prenom @Model.Nom</h1>
             <p>Mon profil candidat</p>
         </div>
-        <a class="btn btn-primary" asp-action="EditProfil">Modifier mon profil</a>
+
+        <a class="btn btn-primary" asp-action="EditProfil">
+            Modifier mon profil
+        </a>
     </div>
 
     @if (TempData["Succes"] is string message)
     {
-        <div class="state-note ok mb-3"><span>@message</span></div>
+        <div class="state-note ok mb-3">@message</div>
+    }
+
+    @if (TempData["Erreur"] is string erreur)
+    {
+        <div class="alert alert-danger mb-3">@erreur</div>
     }
 
     <div class="panel panel-pad">
         <dl class="kv">
-            <div><dt>Téléphone</dt><dd>@Val(Model.Telephone)</dd></div>
-            <div><dt>Ville</dt><dd>@Val(Model.Ville)</dd></div>
-            <div><dt>Domaine</dt><dd>@Val(Model.Domaine)</dd></div>
-            <div><dt>Présentation</dt><dd>@Val(Model.Presentation)</dd></div>
-            <div><dt>CV</dt><dd>@(string.IsNullOrEmpty(Model.Cv) ? "Aucun CV déposé" : "CV déposé")</dd></div>
+            <div>
+                <dt>Téléphone</dt>
+                <dd>@Val(Model.Telephone)</dd>
+            </div>
+            <div>
+                <dt>Ville</dt>
+                <dd>@Val(Model.Ville)</dd>
+            </div>
+            <div>
+                <dt>Domaine</dt>
+                <dd>@Val(Model.Domaine)</dd>
+            </div>
+            <div>
+                <dt>Présentation</dt>
+                <dd>@Val(Model.Presentation)</dd>
+            </div>
+            <div>
+                <dt>CV</dt>
+                <dd>
+                    @(string.IsNullOrEmpty(Model.Cv)
+                        ? "Aucun CV déposé" : "CV déposé")
+                </dd>
+            </div>
         </dl>
     </div>
-    <div class="mt-4">
-        <a class="btn btn-outline-ink" asp-action="Dashboard">Retour au tableau de bord</a>
+
+    <div class="panel panel-pad mt-4">
+        <h2>Mon CV</h2>
+
+        <p class="text-muted">
+            Déposez votre CV pour pouvoir postuler aux offres d'emploi.
+        </p>
+
+        <form asp-action="UploadCv"
+              method="post"
+              enctype="multipart/form-data">
+
+            <div class="mb-3">
+                <label for="fichier" class="form-label">
+                    Sélectionner un CV
+                </label>
+
+                <input type="file"
+                       id="fichier"
+                       name="fichier"
+                       class="form-control"
+                       accept=".pdf,application/pdf"
+                       required />
+
+                <small class="text-muted">
+                    Format PDF uniquement — Maximum 5 Mo.
+                </small>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary">
+                    @(string.IsNullOrEmpty(Model.Cv)
+                        ? "Déposer mon CV" : "Remplacer mon CV")
+                </button>
+
+                @if (!string.IsNullOrEmpty(Model.Cv))
+                {
+                    <a asp-action="DownloadCv"
+                       class="btn btn-outline-secondary">
+                        Télécharger mon CV
+                    </a>
+                }
+            </div>
+        </form>
     </div>
+
+    <div class="mt-4">
+        <a class="btn btn-outline-ink" asp-action="Dashboard">
+            Retour au tableau de bord
+        </a>
+    </div>
+
 </main>
 </body>
 </html>

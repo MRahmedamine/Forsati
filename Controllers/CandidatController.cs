@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text;
 using Forsati.Data;
 using Forsati.Models;
 using Forsati.ViewModels;
@@ -8,24 +9,31 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Forsati.Controllers;
 
-[Authorize(Roles = Role.Candidat)]   // constante, plus nameof(Role.Candidat)
+[Authorize(Roles = Role.Candidat)]
 public class CandidatController : Controller
 {
     private readonly ForsatiDbContext _context;
+    private readonly IWebHostEnvironment _environment;
+    private readonly ILogger<CandidatController> _logger;
 
-    public CandidatController(ForsatiDbContext context)
+    private const long TailleMaxCv = 5 * 1024 * 1024;
+
+    public CandidatController(
+        ForsatiDbContext context,
+        IWebHostEnvironment environment,
+        ILogger<CandidatController> logger)
     {
         _context = context;
+        _environment = environment;
+        _logger = logger;
     }
-
-    public IActionResult Dashboard() => View();   // remplacé à l'étape Dashboard
-
-    // ---------- Méthodes privées ----------
 
     private int? GetUtilisateurId()
     {
         var id = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        return int.TryParse(id, out int utilisateurId) ? utilisateurId : null;
+
+        return int.TryParse(id, out int utilisateurId) && utilisateurId > 0
+            ? utilisateurId : null;
     }
 
     private async Task<bool> EstCompteActifAsync(int utilisateurId)
@@ -36,21 +44,24 @@ public class CandidatController : Controller
             u.StatutCompte == StatutCompte.ACTIF);
     }
 
-    // NOUVEAU : regroupe "identité + compte actif" (DRY)
     private async Task<int?> GetCandidatActifIdAsync()
     {
-        var utilisateurId = GetUtilisateurId();
-        if (utilisateurId == null) return null;
+        var id = GetUtilisateurId();
 
-        return await EstCompteActifAsync(utilisateurId.Value) ? utilisateurId : null;
+        if (id == null)
+            return null;
+
+        return await EstCompteActifAsync(id.Value) ? id : null;
     }
 
-    // NOUVEAU
-    private Task<bool> ProfilExisteAsync(int utilisateurId) =>
-        _context.Candidats.AnyAsync(c => c.UtilisateurId == utilisateurId);
+    private Task<bool> ProfilExisteAsync(int utilisateurId)
+    {
+        return _context.Candidats.AnyAsync(c =>
+            c.UtilisateurId == utilisateurId);
+    }
 
-    // NOUVEAU : copie UNIQUEMENT les champs autorisés (Create et Edit)
-    private static void AppliquerProfil(Candidat candidat, CandidatProfilViewModel model)
+    private static void AppliquerProfil(
+        Candidat candidat, CandidatProfilViewModel model)
     {
         candidat.Nom = model.Nom.Trim();
         candidat.Prenom = model.Prenom.Trim();
@@ -60,32 +71,81 @@ public class CandidatController : Controller
         candidat.Presentation = (model.Presentation ?? string.Empty).Trim();
     }
 
-    // ---------- Profil (étape 4, allégé avec le helper) ----------
+    private string GetDossierCv()
+    {
+        return Path.Combine(_environment.ContentRootPath, "App_Data", "CVs");
+    }
+
+    private string? GetCheminCv(string nomFichier)
+    {
+        if (string.IsNullOrWhiteSpace(nomFichier) ||
+            Path.GetFileName(nomFichier) != nomFichier ||
+            Path.GetExtension(nomFichier) != ".pdf" ||
+            !Guid.TryParseExact(
+                Path.GetFileNameWithoutExtension(nomFichier), "N", out _))
+        {
+            return null;
+        }
+
+        return Path.Combine(GetDossierCv(), nomFichier);
+    }
+
+    private void SupprimerCv(string nomFichier)
+    {
+        var chemin = GetCheminCv(nomFichier);
+
+        if (chemin == null)
+            return;
+
+        try
+        {
+            System.IO.File.Delete(chemin);
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Suppression du CV impossible.");
+        }
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Dashboard()
+    {
+        var id = await GetCandidatActifIdAsync();
+
+        if (id == null)
+            return Forbid();
+
+        return View();
+    }
 
     [HttpGet]
     public async Task<IActionResult> Profil()
     {
-        var utilisateurId = await GetCandidatActifIdAsync();
-        if (utilisateurId == null) return Forbid();
+        var id = await GetCandidatActifIdAsync();
+
+        if (id == null)
+            return Forbid();
 
         var candidat = await _context.Candidats
             .AsNoTracking()
-            .FirstOrDefaultAsync(c => c.UtilisateurId == utilisateurId.Value);
+            .FirstOrDefaultAsync(c => c.UtilisateurId == id.Value);
 
-        if (candidat == null) return RedirectToAction(nameof(CreateProfil));   // modifié : NotFound -> redirection
+        if (candidat == null)
+            return RedirectToAction(nameof(CreateProfil));
 
         return View(candidat);
     }
 
-    // ---------- NOUVEAU : étape 5, création du profil ----------
-
     [HttpGet]
     public async Task<IActionResult> CreateProfil()
     {
-        var utilisateurId = await GetCandidatActifIdAsync();
-        if (utilisateurId == null) return Forbid();
+        var id = await GetCandidatActifIdAsync();
 
-        if (await ProfilExisteAsync(utilisateurId.Value))
+        if (id == null)
+            return Forbid();
+
+        if (await ProfilExisteAsync(id.Value))
             return RedirectToAction(nameof(EditProfil));
 
         return View(new CandidatProfilViewModel());
@@ -93,21 +153,26 @@ public class CandidatController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreateProfil(CandidatProfilViewModel model)
+    public async Task<IActionResult> CreateProfil(
+        CandidatProfilViewModel model)
     {
-        var utilisateurId = await GetCandidatActifIdAsync();
-        if (utilisateurId == null) return Forbid();
+        var id = await GetCandidatActifIdAsync();
 
-        if (await ProfilExisteAsync(utilisateurId.Value))
+        if (id == null)
+            return Forbid();
+
+        if (await ProfilExisteAsync(id.Value))
             return RedirectToAction(nameof(EditProfil));
 
-        if (!ModelState.IsValid) return View(model);
+        if (!ModelState.IsValid)
+            return View(model);
 
         var candidat = new Candidat
         {
-            UtilisateurId = utilisateurId.Value,   // vient du claim, jamais du formulaire
-            Cv = string.Empty                      // le CV se dépose via UploadCv
+            UtilisateurId = id.Value,
+            Cv = string.Empty
         };
+
         AppliquerProfil(candidat, model);
         _context.Candidats.Add(candidat);
 
@@ -117,31 +182,32 @@ public class CandidatController : Controller
         }
         catch (DbUpdateException)
         {
-            // Double soumission simultanée : la clé primaire a refusé le 2e INSERT
-            if (await ProfilExisteAsync(utilisateurId.Value))
+            if (await ProfilExisteAsync(id.Value))
                 return RedirectToAction(nameof(EditProfil));
-            throw;   // autre cause : on ne masque pas l'erreur
+
+            throw;
         }
 
         TempData["Succes"] = "Votre profil a été créé.";
+
         return RedirectToAction(nameof(Profil));
     }
-
-    // ---------- NOUVEAU : modification du profil ----------
 
     [HttpGet]
     public async Task<IActionResult> EditProfil()
     {
-        var utilisateurId = await GetCandidatActifIdAsync();
-        if (utilisateurId == null) return Forbid();
+        var id = await GetCandidatActifIdAsync();
+
+        if (id == null)
+            return Forbid();
 
         var model = await _context.Candidats
             .AsNoTracking()
-            .Where(c => c.UtilisateurId == utilisateurId.Value)
+            .Where(c => c.UtilisateurId == id.Value)
             .Select(c => new CandidatProfilViewModel
             {
-                Prenom = c.Prenom,
                 Nom = c.Nom,
+                Prenom = c.Prenom,
                 Telephone = c.Telephone,
                 Ville = c.Ville,
                 Domaine = c.Domaine,
@@ -149,27 +215,206 @@ public class CandidatController : Controller
             })
             .FirstOrDefaultAsync();
 
-        if (model == null) return RedirectToAction(nameof(CreateProfil));
+        if (model == null)
+            return RedirectToAction(nameof(CreateProfil));
 
         return View(model);
     }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> EditProfil(CandidatProfilViewModel model)
+    public async Task<IActionResult> EditProfil(
+        CandidatProfilViewModel model)
     {
-        var utilisateurId = await GetCandidatActifIdAsync();
-        if (utilisateurId == null) return Forbid();
+        var id = await GetCandidatActifIdAsync();
 
-        if (!ModelState.IsValid) return View(model);
+        if (id == null)
+            return Forbid();
 
-        var candidat = await _context.Candidats.FindAsync(utilisateurId.Value);   // clé primaire = UtilisateurId
-        if (candidat == null) return RedirectToAction(nameof(CreateProfil));
+        if (!ModelState.IsValid)
+            return View(model);
+
+        var candidat = await _context.Candidats.FindAsync(id.Value);
+
+        if (candidat == null)
+            return RedirectToAction(nameof(CreateProfil));
 
         AppliquerProfil(candidat, model);
+
         await _context.SaveChangesAsync();
 
         TempData["Succes"] = "Votre profil a été mis à jour.";
+
+        return RedirectToAction(nameof(Profil));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [RequestSizeLimit(6 * 1024 * 1024)]
+    public async Task<IActionResult> UploadCv(IFormFile? fichier)
+    {
+        var id = await GetCandidatActifIdAsync();
+
+        if (id == null)
+            return Forbid();
+
+        var candidat = await _context.Candidats
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.UtilisateurId == id.Value);
+
+        if (candidat == null)
+            return RedirectToAction(nameof(CreateProfil));
+
+        if (fichier == null || fichier.Length == 0)
+            return ErreurCv("Veuillez sélectionner un CV.");
+
+        if (fichier.Length > TailleMaxCv)
+            return ErreurCv("Le CV ne doit pas dépasser 5 Mo.");
+
+        if (!string.Equals(Path.GetExtension(fichier.FileName),
+            ".pdf", StringComparison.OrdinalIgnoreCase))
+        {
+            return ErreurCv("Seuls les fichiers PDF sont autorisés.");
+        }
+
+        using var memoire = new MemoryStream();
+
+        try
+        {
+            await fichier.CopyToAsync(memoire);
+        }
+        catch (IOException ex)
+        {
+            _logger.LogWarning(ex, "Lecture du CV impossible.");
+            return ErreurCv("Impossible de lire le fichier.");
+        }
+
+        byte[] contenu = memoire.ToArray();
+
+        if (contenu.LongLength > TailleMaxCv)
+            return ErreurCv("Le CV ne doit pas dépasser 5 Mo.");
+
+        string texte = Encoding.ASCII.GetString(contenu);
+
+        if (!texte.StartsWith("%PDF-", StringComparison.Ordinal) ||
+            !texte.TrimEnd().EndsWith("%%EOF", StringComparison.Ordinal))
+        {
+            return ErreurCv("Le fichier PDF est invalide.");
+        }
+
+        string ancienCv = candidat.Cv;
+        string nouveauCv = Guid.NewGuid().ToString("N") + ".pdf";
+        string chemin = Path.Combine(GetDossierCv(), nouveauCv);
+
+        bool fichierCree = false;
+
+        try
+        {
+            Directory.CreateDirectory(GetDossierCv());
+
+            await using var stream = new FileStream(
+                chemin, FileMode.CreateNew, FileAccess.Write);
+
+            fichierCree = true;
+
+            await stream.WriteAsync(contenu);
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException)
+        {
+            if (fichierCree)
+                SupprimerCv(nouveauCv);
+
+            _logger.LogError(ex, "Échec du stockage du CV.");
+
+            return ErreurCv("Impossible d'enregistrer le fichier.");
+        }
+
+        int lignesModifiees;
+
+        try
+        {
+            lignesModifiees = await _context.Candidats
+                .Where(c =>
+                    c.UtilisateurId == id.Value &&
+                    c.Cv == ancienCv &&
+                    c.Utilisateur.Role == Role.Candidat &&
+                    c.Utilisateur.StatutCompte == StatutCompte.ACTIF)
+                .ExecuteUpdateAsync(s =>
+                    s.SetProperty(c => c.Cv, nouveauCv));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Échec de la mise à jour du CV.");
+
+            return ErreurCv(
+                "L'enregistrement du CV n'a pas pu être confirmé.");
+        }
+
+        if (lignesModifiees == 0)
+        {
+            SupprimerCv(nouveauCv);
+            return ErreurCv("Le profil a changé. Veuillez réessayer.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(ancienCv))
+            SupprimerCv(ancienCv);
+
+        TempData["Succes"] = "Votre CV a été enregistré.";
+
+        return RedirectToAction(nameof(Profil));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> DownloadCv()
+    {
+        var id = await GetCandidatActifIdAsync();
+
+        if (id == null)
+            return Forbid();
+
+        var candidat = await _context.Candidats
+            .AsNoTracking()
+            .FirstOrDefaultAsync(c => c.UtilisateurId == id.Value);
+
+        if (candidat == null || string.IsNullOrWhiteSpace(candidat.Cv))
+            return NotFound();
+
+        var chemin = GetCheminCv(candidat.Cv);
+
+        if (chemin == null)
+            return NotFound();
+
+        try
+        {
+            var stream = new FileStream(
+                chemin,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read | FileShare.Delete);
+
+            return File(stream, "application/pdf", "CV.pdf");
+        }
+        catch (FileNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return NotFound();
+        }
+        catch (Exception ex) when (
+            ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogError(ex, "Téléchargement du CV impossible.");
+            return StatusCode(500);
+        }
+    }
+
+    private IActionResult ErreurCv(string message)
+    {
+        TempData["Erreur"] = message;
+
         return RedirectToAction(nameof(Profil));
     }
 }
