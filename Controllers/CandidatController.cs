@@ -109,15 +109,48 @@ public class CandidatController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Dashboard()
+public async Task<IActionResult> Dashboard()
+{
+    var id = await GetCandidatActifIdAsync();
+
+    if (id == null)
+        return Forbid();
+
+    var candidat = await _context.Candidats
+        .AsNoTracking()
+        .FirstOrDefaultAsync(c => c.UtilisateurId == id.Value);
+
+    if (candidat == null)
+        return View(new CandidatDashboardViewModel());
+
+    var cheminCv = GetCheminCv(candidat.Cv);
+
+    var candidatures = await _context.Candidatures
+        .AsNoTracking()
+        .Where(c => c.CandidatId == id.Value)
+        .OrderByDescending(c => c.DateCandidature)
+        .Select(c => new CandidatureDashboardViewModel
+        {
+            IdCandidature = c.IdCandidature,
+            TitreOffre = c.Offre.Titre,
+            NomEntreprise = c.Offre.Entreprise.NomEntreprise,
+            DateCandidature = c.DateCandidature,
+            Statut = c.Statut
+        })
+        .ToListAsync();
+
+    var model = new CandidatDashboardViewModel
     {
-        var id = await GetCandidatActifIdAsync();
+        Nom = candidat.Nom,
+        Prenom = candidat.Prenom,
+        ProfilExiste = true,
+        CvDepose = cheminCv != null &&
+            System.IO.File.Exists(cheminCv),
+        Candidatures = candidatures
+    };
 
-        if (id == null)
-            return Forbid();
-
-        return View();
-    }
+    return View(model);
+}
 
     [HttpGet]
     public async Task<IActionResult> Profil()
