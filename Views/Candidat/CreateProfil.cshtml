@@ -1,0 +1,33 @@
+@model Forsati.ViewModels.CandidatProfilViewModel
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Créer mon profil | Forsati</title>
+<link rel="stylesheet" href="~/css/bootstrap.min.css">
+<link rel="stylesheet" href="~/css/forsati.css">
+<link rel="icon" type="image/png" href="~/img/forsati-mark.png">
+</head>
+<body>
+<main class="dash-body" style="max-width:860px;margin-inline:auto">
+    <div class="view-head">
+        <div>
+            <h1>Créer mon profil</h1>
+            <p>Ces informations sont visibles par les entreprises auxquelles vous postulez.</p>
+        </div>
+    </div>
+    <form asp-action="CreateProfil" method="post">
+        <div class="panel panel-pad">
+            <partial name="_ProfilForm" model="Model" />
+        </div>
+        <div class="form-actions mt-4">
+            <button class="btn btn-primary btn-lg" type="submit">Créer mon profil</button>
+        </div>
+    </form>
+</main>
+</body>
+</html>

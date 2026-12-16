@@ -1,0 +1,34 @@
+@model Forsati.ViewModels.CandidatProfilViewModel
+
+<div class="form-grid">
+    <div>
+        <label class="form-label" asp-for="Prenom"></label>
+        <input class="form-control" asp-for="Prenom" maxlength="100" autocomplete="given-name" />
+        <span class="invalid-feedback d-block" asp-validation-for="Prenom"></span>
+    </div>
+    <div>
+        <label class="form-label" asp-for="Nom"></label>
+        <input class="form-control" asp-for="Nom" maxlength="100" autocomplete="family-name" />
+        <span class="invalid-feedback d-block" asp-validation-for="Nom"></span>
+    </div>
+    <div>
+        <label class="form-label" asp-for="Telephone"></label>
+        <input class="form-control" asp-for="Telephone" type="tel" maxlength="30" autocomplete="tel" />
+        <span class="invalid-feedback d-block" asp-validation-for="Telephone"></span>
+    </div>
+    <div>
+        <label class="form-label" asp-for="Ville"></label>
+        <input class="form-control" asp-for="Ville" maxlength="100" />
+        <span class="invalid-feedback d-block" asp-validation-for="Ville"></span>
+    </div>
+    <div class="full">
+        <label class="form-label" asp-for="Domaine"></label>
+        <input class="form-control" asp-for="Domaine" maxlength="100" />
+        <span class="invalid-feedback d-block" asp-validation-for="Domaine"></span>
+    </div>
+    <div class="full">
+        <label class="form-label" asp-for="Presentation"></label>
+        <textarea class="form-control" asp-for="Presentation" rows="4" maxlength="2000"></textarea>
+        <span class="invalid-feedback d-block" asp-validation-for="Presentation"></span>
+    </div>
+</div>
